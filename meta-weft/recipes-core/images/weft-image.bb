@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+SUMMARY = "weft test image: A/B root filesystems with U-Boot and SWUpdate"
+LICENSE = "MIT"
+
+require recipes-core/images/core-image-minimal.bb
+
+IMAGE_INSTALL:append = " swupdate libubootenv-bin weft-ab-config kernel-image-image weft-agent-test"
+IMAGE_FSTYPES = "ext4.zst wic"
+WKS_FILE = "weft-ab.wks"
+IMAGE_BOOT_FILES = "boot.scr"
+do_image_wic[depends] += "weft-boot-script:do_deploy"
+
+# The image's version, visible on the device: build v1 for the disk and v2 for the update.
+WEFT_IMAGE_VERSION ??= "1"
+weft_image_version() {
+    echo "${WEFT_IMAGE_VERSION}" > ${IMAGE_ROOTFS}${sysconfdir}/weft-image-version
+    printf 'weft-image %s\n' "${WEFT_IMAGE_VERSION}" > ${IMAGE_ROOTFS}${sysconfdir}/sw-versions
+}
+ROOTFS_POSTPROCESS_COMMAND += "weft_image_version"
+
+# The inbox "USB stick" of the end-to-end test, found by its label.
+weft_inbox_mount() {
+    echo "LABEL=weft-inbox /media/inbox ext4 ro,nofail,x-systemd.device-timeout=10s 0 0" >> ${IMAGE_ROOTFS}${sysconfdir}/fstab
+}
+ROOTFS_POSTPROCESS_COMMAND += "weft_inbox_mount"
+
+# Test variants: "broken" fails weft's health check; "hang" never starts systemd (a real board's
+# watchdog, the test harness here, resets it until U-Boot's boot counter falls back).
+WEFT_IMAGE_VARIANT ??= "good"
+weft_image_variant() {
+    case "${WEFT_IMAGE_VARIANT}" in
+    good) ;;
+    broken) touch ${IMAGE_ROOTFS}${sysconfdir}/weft-broken ;;
+    hang)
+        rm -f ${IMAGE_ROOTFS}/sbin/init
+        printf '#!/bin/sh\necho "weft test: hanging init"\nwhile true; do sleep 3600; done\n' > ${IMAGE_ROOTFS}/sbin/init
+        chmod 0755 ${IMAGE_ROOTFS}/sbin/init
+        ;;
+    *) bbfatal "unknown WEFT_IMAGE_VARIANT ${WEFT_IMAGE_VARIANT}" ;;
+    esac
+}
+ROOTFS_POSTPROCESS_COMMAND += "weft_image_variant"

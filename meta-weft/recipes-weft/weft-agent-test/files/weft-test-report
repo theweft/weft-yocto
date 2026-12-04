@@ -1,0 +1,10 @@
+#!/bin/sh
+# weft test image only: one status line on the console every few seconds for the host harness.
+while true; do
+    version=$(cat /etc/weft-image-version 2>/dev/null)
+    slot=$(fw_printenv -n weft_slot 2>/dev/null)
+    ustate=$(fw_printenv -n ustate 2>/dev/null)
+    report=$(tr -d '\n' < /data/weft/decider/outbox/report.json 2>/dev/null)
+    echo "WEFT-TEST version=${version} slot=${slot} ustate=${ustate:-0} report=${report:-{}}" > /dev/console
+    sleep 5
+done

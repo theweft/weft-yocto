@@ -1,0 +1,31 @@
+software =
+{
+    version = "@@WEFT_IMAGE_VERSION@@";
+    hardware-compatibility: [ "1.0" ];
+
+    /* weft arms the slot itself (swupdate -m): no bootenv here, never a slot switch. */
+    stable = {
+        copy1: {
+            images: (
+                {
+                    filename = "weft-image-qemuriscv64.rootfs.ext4.zst";
+                    device = "/dev/vda2";
+                    type = "raw";
+                    compressed = "zstd";
+                    sha256 = "$swupdate_get_sha256(weft-image-qemuriscv64.rootfs.ext4.zst)";
+                }
+            );
+        };
+        copy2: {
+            images: (
+                {
+                    filename = "weft-image-qemuriscv64.rootfs.ext4.zst";
+                    device = "/dev/vda3";
+                    type = "raw";
+                    compressed = "zstd";
+                    sha256 = "$swupdate_get_sha256(weft-image-qemuriscv64.rootfs.ext4.zst)";
+                }
+            );
+        };
+    };
+}

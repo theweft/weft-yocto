@@ -1,0 +1,7 @@
+[Unit]
+Description=weft test image status line for the host harness
+After=local-fs.target
+[Service]
+ExecStart=/usr/libexec/weft/weft-test-report
+[Install]
+WantedBy=multi-user.target

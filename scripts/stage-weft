@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stages a weft-agent device binary and its units for meta-weft's weft-agent-test recipe.
+# Usage: scripts/stage-weft <weft-agent repo> <stage dir> <trust anchor .pub>
+set -eu
+agent=$1 stage=$2 anchor=$3
+(cd "$agent" && nix develop -c just device-binary riscv64gc)
+mkdir -p "$stage"
+cp "$agent/target/riscv64gc-unknown-linux-musl/release/weft-agent" "$stage/weft-agent"
+cp "$agent/dist/systemd/weft-executor.service" "$agent/dist/systemd/weft-decider.service" "$stage/"
+cp "$anchor" "$stage/root.pub"
+echo "staged in $stage"

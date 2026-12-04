@@ -1,0 +1,24 @@
+#!/bin/sh
+# Builds what tests/e2e.py needs into <out>: the v1 disk and boot firmware (base/), and v2
+# update bundles in three variants (updates/{good,broken,hang}.swu).
+# Usage: scripts/build-test-artifacts <out>   (KAS_WORK_DIR: the build area, ~/yocto-build)
+set -eu
+out=$(realpath -m "$1")
+work=${KAS_WORK_DIR:?set KAS_WORK_DIR to the build area}
+deploy=$work/build/tmp/deploy/images/qemuriscv64
+limits="--cpu-shares=128 --blkio-weight=50 --cpus=6"
+build() {
+    # kas-container forwards only some variables: pass the two explicitly.
+    ./kas-container --runtime-args "$limits -e WEFT_IMAGE_VERSION=$1 -e WEFT_IMAGE_VARIANT=$2" \
+        build kas/qemuriscv64.yml
+}
+mkdir -p "$out/base" "$out/updates"
+build 1 good
+cp --sparse=always "$deploy/weft-image-qemuriscv64.rootfs.wic" "$out/base/weft-image.wic"
+cp -L "$deploy/u-boot.bin" "$out/base/u-boot.bin"
+cp -L "$deploy/fw_dynamic.bin" "$out/base/fw_dynamic.bin"
+for variant in good broken hang; do
+    build 2 "$variant"
+    cp -L "$deploy/weft-update-qemuriscv64.swu" "$out/updates/$variant.swu"
+done
+ls -la "$out/base" "$out/updates"

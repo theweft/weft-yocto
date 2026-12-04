@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+#
+# weft test image for QEMU RISC-V (virt) with U-Boot A/B and SWUpdate (weft-design docs/24).
+# Build: ./kas-container build kas/qemuriscv64.yml   (build area: KAS_WORK_DIR, see README)
+header:
+  version: 23
+
+machine: qemuriscv64
+distro: poky
+target:
+  - weft-image
+  - weft-update
+
+repos:
+  weft-yocto:
+    layers:
+      meta-weft:
+  bitbake:
+    url: https://git.openembedded.org/bitbake
+    branch: "2.18"
+    commit: 6e260eb6ab1631607ea414d9ff8ede1155faa5d9
+    layers:
+      .: disabled
+  openembedded-core:
+    url: https://git.openembedded.org/openembedded-core
+    branch: wrynose
+    commit: 1dc4b90903b014a610c753ce0cc65b343a17796b
+    layers:
+      meta:
+  meta-yocto:
+    url: https://git.yoctoproject.org/meta-yocto
+    branch: wrynose
+    commit: e941c69844c28fc40c4f149251f7281207525abe
+    layers:
+      meta-poky:
+  meta-openembedded:
+    url: https://git.openembedded.org/meta-openembedded
+    branch: wrynose
+    commit: e720cf76b3437f106682805e21e9dfcd0558d6ea
+    layers:
+      meta-oe:
+  meta-swupdate:
+    url: https://github.com/sbabic/meta-swupdate
+    branch: wrynose
+    commit: 599089df1d35e902291ee1d7de1be7d4a99e2f7c
+
+env:
+  # The test builds v1 (the disk) and v2 (the update): WEFT_IMAGE_VERSION=2 ./kas-container build ...
+  WEFT_IMAGE_VERSION: "1"
+  # good, broken (fails the health check) or hang (never starts systemd).
+  WEFT_IMAGE_VARIANT: "good"
+
+local_conf_header:
+  weft: |
+    INIT_MANAGER = "systemd"
+    PREFERRED_VERSION_swupdate = "2026.05.2"
+    # Niced, bounded parallelism: the build shares the desktop (8 cores, 23 GB).
+    BB_NUMBER_THREADS = "6"
+    PARALLEL_MAKE = "-j 6"
+    BB_PRESSURE_MAX_CPU = "15000"
+    INHERIT += "rm_work"

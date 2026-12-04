@@ -1,0 +1,222 @@
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+"""End-to-end test of weft's A/B OS updates on QEMU RISC-V (weft-design docs/24).
+
+A fresh copy of the v1 disk boots through OpenSBI and U-Boot. A second disk, labelled
+weft-inbox, plays the USB stick: a signed deployment of component "os" and the .swu artifact.
+The device's weft-agent decides, the executor installs through SWUpdate, arms the other slot
+and reboots; after the reboot it runs the health check and confirms or rejects.
+
+The harness reads the serial console:
+  U-Boot:  "weft: booting slot b (vda3), ustate=2 bootcount=1"
+  device:  "WEFT-TEST version=2 slot=b ustate=0 report={...}"   (every 5 s)
+and acts as the board's watchdog: no status line within --boot-timeout after a (re)start means
+the image hangs, so the VM is reset, as a hardware watchdog would. Power cuts kill QEMU
+(a VM crash, not a process kill inside the guest) at seeded random times.
+
+    python3 -I tests/e2e.py --scenario good --artifacts DIR --weft BIN --key root.key
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import queue
+import random
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+UBOOT = re.compile(r"weft: booting slot (\w)")
+STATUS = re.compile(r"WEFT-TEST version=(\S*) slot=(\S*) ustate=(\S*) report=(.*)$")
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class Vm:
+    def __init__(self, args, disk, inbox, log):
+        self.args, self.disk, self.inbox, self.log = args, disk, inbox, log
+        self.proc = None
+        self.lines = queue.Queue()
+
+    def start(self):
+        a = self.args.artifacts / "base"
+        drives = [self.disk, self.inbox]
+        if self.args.swap_disks:
+            drives.reverse()
+        cmd = [
+            "qemu-system-riscv64", "-machine", "virt", "-smp", "2", "-m", "1024",
+            "-nographic", "-bios", str(a / "fw_dynamic.bin"), "-kernel", str(a / "u-boot.bin"),
+        ]
+        for i, d in enumerate(drives):
+            ro = ",readonly=on" if d == self.inbox else ""
+            cmd += ["-drive", f"file={d},format=raw,if=none,id=d{i}{ro}",
+                    "-device", f"virtio-blk-device,drive=d{i}"]
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT)
+        proc = self.proc
+
+        def pump():
+            for raw in proc.stdout:
+                line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                self.log.write(line + "\n")
+                self.log.flush()
+                self.lines.put((proc, line))
+            self.lines.put((proc, None))
+
+        threading.Thread(target=pump, daemon=True).start()
+
+    def kill(self):
+        """Power cut: the whole VM stops at once, the guest's page cache is lost."""
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+
+    def next_line(self, timeout):
+        """The next console line of the current VM, or None on timeout or exit."""
+        deadline = time.monotonic() + timeout
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return None
+            try:
+                proc, line = self.lines.get(timeout=left)
+            except queue.Empty:
+                return None
+            if proc is self.proc:
+                return line
+
+
+def make_inbox(work, args, swu):
+    """The "USB stick": a signed deployment of `os` and the artifact named by its digest."""
+    stick = work / "stick"
+    shutil.rmtree(stick, ignore_errors=True)
+    (stick / "artifacts").mkdir(parents=True)
+    digest = sha256_file(swu)
+    shutil.copy(swu, stick / "artifacts" / f"{digest}.swu")
+    subprocess.run([str(args.weft), "deploy", "--tenant", "weft-test", "--key", str(args.key),
+                    "--out", str(stick / "deploy-os.cose"), "--priority", "fleet",
+                    "--component", "os", "--version", "2", "--artifact", f"@{swu}"],
+                   check=True)
+    image = work / "inbox.img"
+    size_mb = swu.stat().st_size // (1 << 20) * 2 + 32
+    image.unlink(missing_ok=True)
+    subprocess.run(["mkfs.ext4", "-q", "-L", "weft-inbox", "-d", str(stick), str(image),
+                    f"{size_mb}M"], check=True)
+    return image, digest
+
+
+def run(args):
+    swu = args.artifacts / "updates" / f"{args.scenario if args.scenario != 'cuts' else 'good'}.swu"
+    work = args.work / f"{args.scenario}-{args.seed}"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    disk = work / "disk.img"
+    subprocess.run(["cp", "--sparse=always", str(args.artifacts / "base" / "weft-image.wic"),
+                    str(disk)], check=True)
+    inbox, digest = make_inbox(work, args, swu)
+    rng = random.Random(args.seed)
+    cuts_left = args.cuts if args.scenario == "cuts" else 0
+    log = open(work / "console.log", "w")
+    vm = Vm(args, disk, inbox, log)
+    deadline = time.monotonic() + args.timeout
+    boots = watchdog_resets = power_cuts = 0
+    expect_good = args.scenario in ("good", "cuts")
+    last = None
+
+    while time.monotonic() < deadline:
+        vm.start()
+        boots += 1
+        cut_at = None
+        if cuts_left:
+            # Somewhere in boot, decide, install (SWUpdate writes the slot), arm or the check.
+            cut_at = time.monotonic() + rng.uniform(5, args.cut_window)
+        seen_status = False
+        boot_deadline = time.monotonic() + args.boot_timeout
+        while True:
+            now = time.monotonic()
+            if cut_at and now >= cut_at:
+                vm.kill()
+                power_cuts += 1
+                cuts_left -= 1
+                print(f"power cut {power_cuts} after boot {boots}", flush=True)
+                break
+            if not seen_status and now >= boot_deadline:
+                vm.kill()
+                watchdog_resets += 1
+                print(f"watchdog reset after boot {boots} (no status line)", flush=True)
+                break
+            line = vm.next_line(timeout=1.0)
+            if line is None:
+                if vm.proc.poll() is not None:  # the guest rebooted QEMU? (-no-reboot not set)
+                    break
+                continue
+            if m := UBOOT.search(line):
+                print(f"boot {boots}: U-Boot boots slot {m.group(1)}", flush=True)
+                # A reboot inside the guest stays in the same QEMU process: a new boot.
+                seen_status = False
+                boot_deadline = time.monotonic() + args.boot_timeout
+                continue
+            if m := STATUS.search(line):
+                seen_status = True
+                version, slot, ustate, report = m.groups()
+                try:
+                    report = json.loads(report)
+                except json.JSONDecodeError:
+                    report = {}
+                last = (version, slot, ustate, report)
+                installed = report.get("installed", {}).get("os")
+                failed = [f.get("error", "") for f in report.get("failed", [])]
+                if expect_good and installed == digest and version == "2" and slot == "b" \
+                        and ustate == "0" and not cuts_left:
+                    vm.kill()
+                    return finish(True, args, boots, watchdog_resets, power_cuts, last, work)
+                if not expect_good and version == "1" and slot == "a" \
+                        and any("rolled-back" in e for e in failed):
+                    vm.kill()
+                    return finish(True, args, boots, watchdog_resets, power_cuts, last, work)
+    vm.kill()
+    return finish(False, args, boots, watchdog_resets, power_cuts, last, work)
+
+
+def finish(ok, args, boots, resets, cuts, last, work):
+    verdict = "PASS" if ok else "FAIL"
+    print(f"E2E {verdict}: scenario={args.scenario} seed={args.seed} boots={boots} "
+          f"watchdog_resets={resets} power_cuts={cuts} last={last[:3] if last else None} "
+          f"console={work / 'console.log'}", flush=True)
+    if ok and not args.keep:
+        for name in ("disk.img", "inbox.img"):
+            (work / name).unlink(missing_ok=True)
+    return 0 if ok else 1
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--scenario", choices=["good", "broken", "hang", "cuts"], required=True)
+    p.add_argument("--artifacts", type=Path, required=True,
+                   help="base/{weft-image.wic,u-boot.bin,fw_dynamic.bin}, updates/{good,broken,hang}.swu")
+    p.add_argument("--weft", type=Path, required=True, help="weft-cli binary")
+    p.add_argument("--key", type=Path, required=True, help="the image's trust anchor secret key")
+    p.add_argument("--work", type=Path, default=Path(os.environ.get("TMPDIR", "/tmp")) / "weft-e2e")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--cuts", type=int, default=3, help="power cuts in the cuts scenario")
+    p.add_argument("--cut-window", type=float, default=150.0, help="seconds after start")
+    p.add_argument("--boot-timeout", type=float, default=300.0, help="watchdog, seconds")
+    p.add_argument("--timeout", type=float, default=3600.0)
+    p.add_argument("--swap-disks", action="store_true", help="if QEMU orders virtio disks reversed")
+    p.add_argument("--keep", action="store_true", help="keep disk images of passing runs")
+    sys.exit(run(p.parse_args()))
+
+
+if __name__ == "__main__":
+    main()
