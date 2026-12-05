@@ -16,3 +16,8 @@ CONFIG_ZSTD=y
 CONFIG_LIBCONFIG=y
 CONFIG_PARSERROOT=""
 CONFIG_RAW=y
+# Off explicitly: SWUpdate's Kconfig defaults them on, and the recipe adds a dependency only
+# for options the defconfig names.
+# CONFIG_LUA is not set
+# CONFIG_MTD is not set
+# CONFIG_SCRIPTS is not set

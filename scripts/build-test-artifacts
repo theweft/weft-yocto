@@ -19,6 +19,6 @@ cp -L "$deploy/u-boot.bin" "$out/base/u-boot.bin"
 cp -L "$deploy/fw_dynamic.bin" "$out/base/fw_dynamic.bin"
 for variant in good broken hang; do
     build 2 "$variant"
-    cp -L "$deploy/weft-update-qemuriscv64.swu" "$out/updates/$variant.swu"
+    cp -L "$deploy/weft-update-qemuriscv64.rootfs.swu" "$out/updates/$variant.swu"
 done
 ls -la "$out/base" "$out/updates"

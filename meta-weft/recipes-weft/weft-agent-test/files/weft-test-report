@@ -1,6 +1,11 @@
 #!/bin/sh
 # weft test image only: one status line on the console every few seconds for the host harness.
 while true; do
+    for unit in weft-executor weft-decider; do
+        if systemctl is-failed --quiet "$unit"; then
+            journalctl -u "$unit" -n 8 --no-pager -o cat 2>&1 | sed "s/^/WEFT-LOG $unit: /" > /dev/console
+        fi
+    done
     version=$(cat /etc/weft-image-version 2>/dev/null)
     slot=$(fw_printenv -n weft_slot 2>/dev/null)
     ustate=$(fw_printenv -n ustate 2>/dev/null)

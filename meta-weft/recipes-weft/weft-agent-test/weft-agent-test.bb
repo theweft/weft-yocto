@@ -43,8 +43,8 @@ do_install() {
     install -D -m 0644 ${UNPACKDIR}/root.pub ${D}${sysconfdir}/weft/anchors/root.pub
     install -D -m 0640 ${UNPACKDIR}/executor.env ${D}${sysconfdir}/weft/executor.env
     install -D -m 0644 ${UNPACKDIR}/decider.env ${D}${sysconfdir}/weft/decider.env
-    install -d ${D}/media/inbox
     install -D -m 0755 ${UNPACKDIR}/weft-test-report ${D}${libexecdir}/weft/weft-test-report
     install -D -m 0644 ${UNPACKDIR}/weft-test-report.service ${D}${systemd_system_unitdir}/weft-test-report.service
 }
-FILES:${PN} += "${systemd_system_unitdir} ${nonarch_libdir}/tmpfiles.d /media/inbox"
+# /media/inbox: systemd creates the mount point for the fstab entry.
+FILES:${PN} += "${systemd_system_unitdir} ${nonarch_libdir}/tmpfiles.d"
