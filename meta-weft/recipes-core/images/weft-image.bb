@@ -20,10 +20,15 @@ weft_image_version() {
 ROOTFS_POSTPROCESS_COMMAND += "weft_image_version"
 
 # The inbox "USB stick" of the end-to-end test, found by its label.
-weft_inbox_mount() {
-    echo "LABEL=weft-inbox /media/inbox ext4 ro,nofail,x-systemd.device-timeout=10s 0 0" >> ${IMAGE_ROOTFS}${sysconfdir}/fstab
+# Every slot's root filesystem mounts the shared partitions (the U-Boot environment and weft's
+# state); the inbox "USB stick" of the end-to-end test is found by its label.
+weft_mounts() {
+    f=${IMAGE_ROOTFS}${sysconfdir}/fstab
+    echo "LABEL=boot /uboot vfat defaults 0 0" >> $f
+    echo "LABEL=data /data ext4 defaults 0 2" >> $f
+    echo "LABEL=weft-inbox /media/inbox ext4 ro,nofail,x-systemd.device-timeout=10s 0 0" >> $f
 }
-ROOTFS_POSTPROCESS_COMMAND += "weft_inbox_mount"
+ROOTFS_POSTPROCESS_COMMAND += "weft_mounts"
 
 # Test variants: "broken" fails weft's health check; "hang" never starts systemd (a real board's
 # watchdog, the test harness here, resets it until U-Boot's boot counter falls back).

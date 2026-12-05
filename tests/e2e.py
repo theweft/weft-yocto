@@ -142,6 +142,7 @@ def run(args):
             # Somewhere in boot, decide, install (SWUpdate writes the slot), arm or the check.
             cut_at = time.monotonic() + rng.uniform(5, args.cut_window)
         seen_status = False
+        boots_in_vm = 0
         boot_deadline = time.monotonic() + args.boot_timeout
         while True:
             now = time.monotonic()
@@ -162,8 +163,15 @@ def run(args):
                     break
                 continue
             if m := UBOOT.search(line):
-                print(f"boot {boots}: U-Boot boots slot {m.group(1)}", flush=True)
                 # A reboot inside the guest stays in the same QEMU process: a new boot.
+                if seen_status or boots_in_vm:
+                    boots += 1
+                boots_in_vm += 1
+                print(f"boot {boots}: U-Boot boots slot {m.group(1)}", flush=True)
+                if boots > args.max_boots:
+                    print(f"more than {args.max_boots} boots: a reboot loop", flush=True)
+                    vm.kill()
+                    return finish(False, args, boots, watchdog_resets, power_cuts, last, work)
                 seen_status = False
                 boot_deadline = time.monotonic() + args.boot_timeout
                 continue
@@ -181,6 +189,10 @@ def run(args):
                         and ustate == "0" and not cuts_left:
                     vm.kill()
                     return finish(True, args, boots, watchdog_resets, power_cuts, last, work)
+                if expect_good and any("rolled-back" in e for e in failed):
+                    print("the good image was rolled back", flush=True)
+                    vm.kill()
+                    return finish(False, args, boots, watchdog_resets, power_cuts, last, work)
                 if not expect_good and version == "1" and slot == "a" \
                         and any("rolled-back" in e for e in failed):
                     vm.kill()
@@ -213,6 +225,7 @@ def main():
     p.add_argument("--cut-window", type=float, default=150.0, help="seconds after start")
     p.add_argument("--boot-timeout", type=float, default=300.0, help="watchdog, seconds")
     p.add_argument("--timeout", type=float, default=3600.0)
+    p.add_argument("--max-boots", type=int, default=15, help="more means a reboot loop")
     p.add_argument("--swap-disks", action="store_true", help="if QEMU orders virtio disks reversed")
     p.add_argument("--keep", action="store_true", help="keep disk images of passing runs")
     sys.exit(run(p.parse_args()))
