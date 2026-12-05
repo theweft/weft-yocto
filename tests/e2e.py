@@ -144,7 +144,7 @@ def run(args):
         seen_status = False
         boots_in_vm = 0
         boot_deadline = time.monotonic() + args.boot_timeout
-        while True:
+        while time.monotonic() < deadline:
             now = time.monotonic()
             if cut_at and now >= cut_at:
                 vm.kill()
