@@ -13,7 +13,7 @@
     {
       devShells = each (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ qemu python3 e2fsprogs just reuse typos ];
+          packages = with pkgs; [ qemu python3 e2fsprogs just reuse typos cpio openssl util-linux ];
         };
       });
     };

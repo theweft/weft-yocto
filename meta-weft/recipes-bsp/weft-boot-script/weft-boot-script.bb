@@ -12,7 +12,9 @@ inherit deploy nopackages
 do_compile() {
     mkimage -A riscv -T script -C none -n "weft A/B" -d ${UNPACKDIR}/boot.cmd boot.scr
 }
+# Deployed as weft-boot.scr: a BSP's U-Boot recipe may deploy its own boot.scr (meta-mchp
+# does); the image installs ours as boot.scr (IMAGE_BOOT_FILES).
 do_deploy() {
-    install -m 0644 boot.scr ${DEPLOYDIR}/boot.scr
+    install -m 0644 boot.scr ${DEPLOYDIR}/weft-boot.scr
 }
 addtask deploy after do_compile before do_build

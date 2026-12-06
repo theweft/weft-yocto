@@ -12,6 +12,11 @@ CONFIG_UBOOT=y
 CONFIG_UBOOT_FWENV="/etc/fw_env.config"
 CONFIG_SSL_IMPL_OPENSSL=y
 CONFIG_HASH_VERIFY=y
+# Signed bundles only, CMS: the image carries the CA certificate (/etc/swupdate/ca.pem), signing
+# certificates rotate under it (weft-design docs/24 §3.4).
+CONFIG_SIGNED_IMAGES=y
+CONFIG_SIGALG_CMS=y
+# CONFIG_SIGALG_RAWRSA is not set
 CONFIG_ZSTD=y
 CONFIG_LIBCONFIG=y
 CONFIG_PARSERROOT=""

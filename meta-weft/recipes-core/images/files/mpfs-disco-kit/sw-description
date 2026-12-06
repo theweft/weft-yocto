@@ -1,0 +1,31 @@
+software =
+{
+    version = "@@WEFT_IMAGE_VERSION@@";
+    hardware-compatibility: [ "1.0" ];
+
+    /* weft arms the slot itself (swupdate -m): no bootenv here, never a slot switch. */
+    stable = {
+        copy1: {
+            images: (
+                {
+                    filename = "weft-image-mpfs-disco-kit.rootfs.ext4.zst";
+                    device = "/dev/mmcblk0p3";
+                    type = "raw";
+                    compressed = "zstd";
+                    sha256 = "$swupdate_get_sha256(weft-image-mpfs-disco-kit.rootfs.ext4.zst)";
+                }
+            );
+        };
+        copy2: {
+            images: (
+                {
+                    filename = "weft-image-mpfs-disco-kit.rootfs.ext4.zst";
+                    device = "/dev/mmcblk0p4";
+                    type = "raw";
+                    compressed = "zstd";
+                    sha256 = "$swupdate_get_sha256(weft-image-mpfs-disco-kit.rootfs.ext4.zst)";
+                }
+            );
+        };
+    };
+}

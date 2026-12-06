@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+#
+# Re-signs an SWUpdate bundle's sw-description with another certificate (CMS), keeping the
+# images: the end-to-end test's foreign bundle, which weft may authorize but SWUpdate must
+# refuse. Usage: scripts/resign-swu <in.swu> <cert.pem> <key.pem> <out.swu>
+set -eu
+in=$(realpath "$1") cert=$(realpath "$2") key=$(realpath "$3") out=$(realpath -m "$4")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+cpio -i --quiet < "$in"
+openssl cms -sign -in sw-description -out sw-description.sig -signer "$cert" -inkey "$key" \
+    -outform DER -nosmimecap -binary
+# The order matters: sw-description, its signature, then the images.
+cpio -t --quiet < "$in" | cpio -o --quiet -H crc > "$out"
+echo "re-signed $out"

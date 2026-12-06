@@ -1,0 +1,14 @@
+# weft test image only: an "app" that holds a shutdown inhibitor lock for as many seconds as the
+# inbox stick's inhibit-seconds file says, like a batch run that must not be interrupted. The
+# end-to-end test's inhibit scenario checks that the update waits for it (weft-design docs/24
+# §3.5).
+[Unit]
+Description=weft test image batch run holding a shutdown inhibitor lock
+RequiresMountsFor=/media/inbox
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'n=$(cat /media/inbox/inhibit-seconds 2>/dev/null) || exit 0; exec systemd-inhibit --what=shutdown --mode=block --who="weft test batch" --why="a batch run" sleep "$n"'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+#
+# The Discovery Kit's SD card for a hardware run (weft-design docs/24 §7 step 4): the v1 disk
+# image with a sixth partition, labelled weft-inbox, holding what the QEMU test puts on its
+# "USB stick": a signed deployment of `os` and the .swu named by its digest. No root needed;
+# write the result to the card yourself (README: hardware).
+# Usage: scripts/make-sd-image <weft-image.wic> <update.swu> <weft> <root.key> <out.img> [deploy options...]
+set -eu
+wic=$1 swu=$2 weft=$3 key=$4 out=$5
+shift 5
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/stick/artifacts"
+digest=$(sha256sum "$swu" | cut -d' ' -f1)
+cp "$swu" "$tmp/stick/artifacts/$digest.swu"
+"$weft" deploy --tenant weft-test --key "$key" --out "$tmp/stick/deploy-os.cose" \
+    --priority fleet --component os --version 2 --artifact "@$swu" "$@"
+size_mb=$(( $(stat -c %s "$swu") / 1048576 * 2 + 32 ))
+mkfs.ext4 -q -L weft-inbox -d "$tmp/stick" "$tmp/inbox.ext4" "${size_mb}M"
+cp --sparse=always "$wic" "$out"
+# Room for the partition (MiB-aligned) and the GPT backup header behind it.
+end_mb=$(( ($(stat -c %s "$out") + 1048575) / 1048576 ))
+truncate -s $(( (end_mb + size_mb + 1) * 1048576 )) "$out"
+sfdisk --quiet --relocate gpt-bak-std "$out"
+echo "start=$(( end_mb * 2048 )), size=$(( size_mb * 2048 )), name=weft-inbox" |
+    sfdisk --quiet --append "$out"
+dd if="$tmp/inbox.ext4" of="$out" bs=1M seek="$end_mb" conv=notrunc,sparse status=none
+echo "SD image $out: inbox with $digest.swu (partition 6)"

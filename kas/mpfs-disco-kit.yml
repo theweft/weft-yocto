@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+#
+# weft test image for the PolarFire SoC Discovery Kit (MPFS-DISCO-KIT): the same A/B image as
+# qemuriscv64.yml on Microchip's BSP (meta-mchp, wrynose: HSS, U-Boot, kernel). The board needs
+# the reference design v2026.04 or later in its FPGA (HSS). weft-design docs/24 §7 step 4.
+# Build: ./kas-container build kas/mpfs-disco-kit.yml   (README: hardware)
+header:
+  version: 23
+  includes:
+    - kas/qemuriscv64.yml
+
+machine: mpfs-disco-kit
+
+repos:
+  meta-mchp:
+    url: https://github.com/linux4microchip/meta-mchp
+    branch: wrynose
+    commit: 8ce4faa4a9c4a995672d3ff2bab6533ff6ceae02
+    layers:
+      meta-mchp-common:
+      meta-mchp-polarfire-soc/meta-mchp-polarfire-soc-bsp:

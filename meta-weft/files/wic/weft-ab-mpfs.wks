@@ -1,0 +1,9 @@
+# weft A/B layout on the PolarFire SoC Discovery Kit's SD card: boot (U-Boot script and
+# environment, FAT, partition 1 as the BSP's U-Boot expects), the HSS payload (U-Boot, found by
+# its partition type), root A, root B, persistent data. Mount points: see weft-ab.wks.
+part --source bootimg_partition --ondisk mmcblk0 --fstype=vfat --label boot --active --align 4096 --size 64M
+part --source rawcopy --sourceparams="file=payload.bin" --ondisk mmcblk0 --fixed-size 8192K --align 1 --part-type 21686148-6449-6E6F-744E-656564454649
+part / --source rootfs --ondisk mmcblk0 --fstype=ext4 --label rootA --align 4096 --fixed-size 1024M
+part --ondisk mmcblk0 --fstype=ext4 --label rootB --align 4096 --fixed-size 1024M
+part --ondisk mmcblk0 --fstype=ext4 --label data --align 4096 --fixed-size 512M
+bootloader --ptable gpt

@@ -8,7 +8,13 @@ require recipes-core/images/core-image-minimal.bb
 IMAGE_INSTALL:append = " swupdate libubootenv-bin weft-ab-config kernel-image-image weft-agent-test"
 IMAGE_FSTYPES = "ext4.zst wic"
 WKS_FILE = "weft-ab.wks"
-IMAGE_BOOT_FILES = "boot.scr"
+IMAGE_BOOT_FILES = "weft-boot.scr;boot.scr"
+# PolarFire SoC Discovery Kit: its HSS payload partition, the FIT image in each slot (from the
+# BSP's linux-yocto-fitimage), and the BSP's initial U-Boot environment.
+WKS_FILE:mpfs-disco-kit = "weft-ab-mpfs.wks"
+IMAGE_INSTALL:remove:mpfs-disco-kit = "kernel-image-image"
+IMAGE_INSTALL:append:mpfs-disco-kit = " linux-yocto-fitimage"
+IMAGE_BOOT_FILES:mpfs-disco-kit = "weft-boot.scr;boot.scr uboot.env"
 do_image_wic[depends] += "weft-boot-script:do_deploy"
 
 # The image's version, visible on the device: build v1 for the disk and v2 for the update.

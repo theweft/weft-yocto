@@ -22,13 +22,15 @@ SRC_URI = " \
     file://weft-tmpfiles.conf \
     file://weft-test-report \
     file://weft-test-report.service \
+    file://weft-test-batch.service \
+    file://swupdate/ca.pem \
 "
 S = "${UNPACKDIR}"
 
 inherit systemd useradd
 USERADD_PACKAGES = "${PN}"
 USERADD_PARAM:${PN} = "--system --no-create-home --home-dir /nonexistent --shell /sbin/nologin --user-group weft"
-SYSTEMD_SERVICE:${PN} = "weft-executor.service weft-decider.service weft-test-report.service"
+SYSTEMD_SERVICE:${PN} = "weft-executor.service weft-decider.service weft-test-report.service weft-test-batch.service"
 
 # Statically linked, built and stripped elsewhere.
 INSANE_SKIP:${PN} += "already-stripped ldflags"
@@ -45,6 +47,9 @@ do_install() {
     install -D -m 0644 ${UNPACKDIR}/decider.env ${D}${sysconfdir}/weft/decider.env
     install -D -m 0755 ${UNPACKDIR}/weft-test-report ${D}${libexecdir}/weft/weft-test-report
     install -D -m 0644 ${UNPACKDIR}/weft-test-report.service ${D}${systemd_system_unitdir}/weft-test-report.service
+    install -D -m 0644 ${UNPACKDIR}/weft-test-batch.service ${D}${systemd_system_unitdir}/weft-test-batch.service
+    # SWUpdate's CA, read-only in the image: weft never changes it (docs/24 §3.4).
+    install -D -m 0644 ${UNPACKDIR}/swupdate/ca.pem ${D}${sysconfdir}/swupdate/ca.pem
 }
 # /media/inbox: systemd creates the mount point for the fstab entry.
 FILES:${PN} += "${systemd_system_unitdir} ${nonarch_libdir}/tmpfiles.d"

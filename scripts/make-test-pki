@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The weft authors
+# SPDX-License-Identifier: MIT
+#
+# Test PKI for SWUpdate's own signature check (weft-design docs/24 §3.4): a CA whose certificate
+# the image carries read-only (/etc/swupdate/ca.pem), a signing certificate under it for the
+# update bundles, and a foreign CA with its own signer that the device must refuse. Test keys:
+# a product keeps its CA key offline and rotates signing certificates under it.
+# Usage: scripts/make-test-pki <dir>   (once; later runs keep existing keys)
+set -eu
+dir=$1
+mkdir -p "$dir"
+cd "$dir"
+[ -e ca.pem ] && { echo "keeping the PKI in $dir"; exit 0; }
+ext=$(mktemp)
+trap 'rm -f "$ext"' EXIT
+printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=codeSigning\n' > "$ext"
+for who in ca foreign-ca; do
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+        -subj "/CN=weft test $who" -keyout "$who.key" -out "$who.pem" 2>/dev/null
+done
+for pair in "signer ca" "foreign foreign-ca"; do
+    set -- $pair
+    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -subj "/CN=weft test $1" -keyout "$1.key" -out "$1.csr" 2>/dev/null
+    openssl x509 -req -in "$1.csr" -CA "$2.pem" -CAkey "$2.key" -CAcreateserial -days 3650 \
+        -extfile "$ext" -out "$1.pem" 2>/dev/null
+    rm "$1.csr"
+done
+chmod 600 ./*.key
+echo "test PKI in $dir"

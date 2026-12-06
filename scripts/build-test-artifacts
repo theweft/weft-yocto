@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds what tests/e2e.py needs into <out>: the v1 disk and boot firmware (base/), and v2
-# update bundles in three variants (updates/{good,broken,hang}.swu).
+# update bundles in three variants (updates/{good,broken,hang}.swu), plus the good one signed by
+# a foreign CA (updates/foreign.swu). Needs the test PKI (scripts/make-test-pki) in
+# $KAS_WORK_DIR/weft-stage/swupdate.
 # Usage: scripts/build-test-artifacts <out>   (KAS_WORK_DIR: the build area, ~/yocto-build)
 set -eu
 out=$(realpath -m "$1")
@@ -21,4 +23,7 @@ for variant in good broken hang; do
     build 2 "$variant"
     cp -L "$deploy/weft-update-qemuriscv64.rootfs.swu" "$out/updates/$variant.swu"
 done
+pki=$work/weft-stage/swupdate
+"$(dirname "$0")/resign-swu" "$out/updates/good.swu" "$pki/foreign.pem" "$pki/foreign.key" \
+    "$out/updates/foreign.swu"
 ls -la "$out/base" "$out/updates"
